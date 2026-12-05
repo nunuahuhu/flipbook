@@ -142,27 +142,28 @@ function build(por, startPage){
     const fr = mkFace('front', portrait ? k : 2 * k);
     const bk = mkFace('back', portrait ? null : 2 * k + 1);
     el.append(fr.f, bk.f); bookEl.appendChild(el);
-    leaves.push({el, fr, bk, th: k < cur ? 180 : 0, bend: null});
+    leaves.push({el, fr, bk, th: k < cur ? 180 : 0, v: 0, lag: 0, bend: null});
   }
   applySize();
   leaves.forEach((_, k) => render(k));
-  geom(); refreshVis(); prioritize(); updateUI();
+  geom(); refreshVis(); prioritize(); updateUI(); warm();
   for (let i = 0; i < 3; i++) pump(buildId);
 }
 
 /* ---------- hiển thị 1 tờ giấy theo góc th (0 = nằm bên phải, 180 = đã lật sang trái) ---------- */
-const NS = 30, BEND = 26;   // số dải uốn cong của trang, độ cong tối đa (độ)
+const NS = 30, BEND = 22, LAG = 24;   // số dải uốn cong của trang, độ cong tối đa (độ)
 function spineA(x){
   const w = W * .1; if (x >= w) return 0;
   const t = x / w;
   return t < .45 ? .30 - .22 * (t / .45) : .08 * (1 - (t - .45) / .55);
 }
-function makeBend(k){
+function makeBend(k, hidden){
   const L = leaves[k], sw = W / NS;
   const frP = portrait ? k : 2 * k, bkP = portrait ? null : 2 * k + 1;
   if (frP < total) setSrc(frP);
   if (bkP != null && bkP < total) setSrc(bkP);
   const root = div('bend'), segs = [];
+  if (hidden) root.style.display = 'none';
   let parent = root;
   for (let i = 0; i < NS; i++){
     const sg = div('seg');
@@ -196,7 +197,7 @@ function renderBend(L){
   const segs = L.bend.segs;
   for (let i = 0; i < NS; i++){
     const s = (i + .5) / NS;
-    const A = clamp(th + bend * (Math.pow(s, 1.5) - .4), 0, 180);   // góc của từng dải: sát gáy lệch, mép trang cong theo
+    const A = clamp(th + bend * (Math.pow(s, 1.5) - .4) - L.lag * Math.pow(s, 1.7), 0, 180);   // góc của từng dải: sát gáy lệch, mép trang cong theo
     segs[i].el.style.transform = (i ? 'translateZ(.3px) ' : '') + 'rotateY(' + (-(A - prev)).toFixed(2) + 'deg)';
     prev = A;
     const o = (.5 * Math.pow(Math.sin(rad(A)), 1.3)).toFixed(3);
@@ -210,11 +211,12 @@ function render(k){
   const z = turning ? 500 + (th < 90 ? NL - k : k) : (th <= 0.05 ? NL - k + 1 : k + 1);
   if (turning){
     if (!L.bend) makeBend(k);
+    L.bend.root.style.display = '';
     L.bend.root.style.zIndex = z;
     renderBend(L);
     L.el.style.display = ''; L.el.style.visibility = 'hidden';
   } else {
-    if (L.bend){ L.bend.root.remove(); L.bend = null; }
+    if (L.bend) L.bend.root.style.display = 'none';
     L.el.style.visibility = '';
     L.el.style.transform = 'rotateY(' + (-th).toFixed(2) + 'deg)';
     L.el.style.zIndex = z;
@@ -247,23 +249,58 @@ function refreshVis(){
   });
 }
 
-/* ---------- hoạt ảnh ---------- */
-function animate(k, to, dur){
+/* ---------- hoạt ảnh: lò xo giảm chấn, giữ quán tính khi thả tay / lật ngược giữa chừng ---------- */
+function sd(x, tgt, v, st, dt){                       // smooth-damp (giảm chấn tới hạn)
+  const w = 2 / st, e = w * dt, ex = 1 / (1 + e + .48 * e * e + .235 * e * e * e);
+  const ch = x - tgt, tmp = (v + w * ch) * dt;
+  return [tgt + (ch + tmp) * ex, (v - w * tmp) * ex];
+}
+let lastT = 0;
+function kick(){ if (!raf){ lastT = performance.now(); raf = requestAnimationFrame(tick); } }
+function animate(k, to, flipMs){
   const L = leaves[k]; L.el.style.display = '';
-  active.set(k, {from: L.th, to, t0: performance.now(), dur: Math.max(220, dur * Math.abs(to - L.th) / 180)});
-  if (!raf) raf = requestAnimationFrame(tick);
+  const frac = Math.abs(to - L.th) / 180;
+  active.set(k, {mode: 'free', to, g: L.th, gv: L.v, st: Math.max(.15, flipMs / 1000 * .23 * (.55 + .45 * frac))});
+  kick();
 }
 function tick(now){
   raf = 0;
+  const dt = clamp((now - lastT) / 1000, .001, .05); lastT = now;
   active.forEach((a, k) => {
-    const t = clamp((now - a.t0) / a.dur, 0, 1);
-    const e = -(Math.cos(Math.PI * t) - 1) / 2;           // ease in-out mượt
-    leaves[k].th = a.from + (a.to - a.from) * e;
+    const L = leaves[k]; let r;
+    if (a.mode === 'drag'){
+      r = sd(L.th, a.to, L.v, .07, dt); L.th = r[0]; L.v = r[1];
+    } else {
+      r = sd(a.g, a.to, a.gv, a.st, dt); a.g = r[0]; a.gv = r[1];        // đích mềm trượt dần tới đích thật
+      r = sd(L.th, a.g, L.v, a.st * .8, dt); L.th = r[0]; L.v = r[1];    // trang đuổi theo đích mềm → vào/ra chậm êm
+      if (Math.abs(L.th - a.to) < .08 && Math.abs(L.v) < 1.5 && Math.abs(a.g - a.to) < .08){
+        L.th = a.to; L.v = 0; active.delete(k);
+      }
+    }
+    if (L.th <= 0 || L.th >= 180){ L.th = clamp(L.th, 0, 180); L.v = 0; }
+    L.lag = active.has(k) ? L.lag + (clamp(L.v / 350, -1, 1) * LAG - L.lag) * (1 - Math.exp(-dt * 14)) : 0;
     render(k);
-    if (t >= 1){ active.delete(k); leaves[k].th = a.to; render(k); }
   });
   geom();
-  if (active.size) raf = requestAnimationFrame(tick); else refreshVis();
+  if (active.size) raf = requestAnimationFrame(tick); else { refreshVis(); trimBends(); warm(); }
+}
+/* dựng sẵn các dải uốn cong của trang kế bên lúc rảnh để lần lật đầu không bị khựng */
+function trimBends(){
+  leaves.forEach((L, k) => {
+    if (L.bend && !active.has(k) && (k < cur - 3 || k > cur + 2)){ L.bend.root.remove(); L.bend = null; }
+  });
+}
+let warmT = 0;
+function warm(){
+  clearTimeout(warmT);
+  const id = buildId, ks = [cur, cur - 1, cur + 1, cur - 2].filter(k => k >= 0 && k < NL);
+  (function step(){
+    if (id !== buildId) return;
+    const k = ks.shift(); if (k == null) return;
+    const L = leaves[k];
+    if (!L.bend && (L.th <= .05 || L.th >= 179.95)) makeBend(k, true);
+    warmT = setTimeout(step, 40);
+  })();
 }
 const dur = () => CONFIG.flipTime * (active.size > 1 ? .7 : 1);
 
@@ -335,21 +372,24 @@ stage.addEventListener('pointerdown', e => {
 });
 stage.addEventListener('pointermove', e => {
   if (!press || e.pointerId !== press.id) return;
-  const dx = e.clientX - press.x0;
   if (!press.drag){
-    if (press.cancel || Math.abs(dx) < 8 || active.size) return;
-    if ((dx < 0 ? 1 : -1) !== press.dir){ press.cancel = true; return; }
+    const dx0 = e.clientX - press.x0;
+    if (press.cancel || Math.abs(dx0) < 8) return;
+    if ((dx0 < 0 ? 1 : -1) !== press.dir){ press.cancel = true; return; }
     const k = press.dir > 0 ? cur : cur - 1;
     if ((press.dir > 0 && cur >= maxCur) || (press.dir < 0 && cur <= 0)){ press.cancel = true; return; }
-    press.k = k; press.drag = true;
+    press.k = k; press.drag = true; press.x0 = e.clientX;   // tính từ lúc bắt đầu kéo → không bị nhảy
     press.th0 = leaves[k].th;
     leaves[k].el.style.display = '';
+    active.set(k, {mode: 'drag', to: leaves[k].th});
+    kick();
     stage.classList.add('grabbing');
+    return;
   }
-  const edge0 = press.spineX + W * Math.cos(rad(press.th0));
-  const edge = edge0 + dx * 1.5;
-  leaves[press.k].th = deg(Math.acos(clamp((edge - press.spineX) / W, -1, 1)));
-  render(press.k); geom();
+  const dx = e.clientX - press.x0;
+  const edge = press.spineX + W * Math.cos(rad(press.th0)) + dx * 1.35;
+  const a = active.get(press.k);
+  if (a && a.mode === 'drag') a.to = deg(Math.acos(clamp((edge - press.spineX) / W, -1, 1)));
   press.s.push([e.clientX, performance.now()]); if (press.s.length > 6) press.s.shift();
 });
 function endPress(e){
