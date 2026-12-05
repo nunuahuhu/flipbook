@@ -39,6 +39,12 @@
   .front .un{background:linear-gradient(to right,rgba(0,0,0,.95) 0%,rgba(0,0,0,.35) 35%,rgba(0,0,0,0) 80%)}
   .back .un{background:linear-gradient(to left,rgba(0,0,0,.95) 0%,rgba(0,0,0,.35) 35%,rgba(0,0,0,0) 80%)}
 
+.bend{position:absolute;left:50%;top:0;width:50%;height:100%;transform-style:preserve-3d;pointer-events:none}
+  .seg{position:absolute;top:0;height:100%;transform-origin:left center;transform-style:preserve-3d}
+  .bf{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background-repeat:no-repeat}
+  .bf.bk{transform:rotateY(180deg)}
+  .bf i{position:absolute;inset:0;background:#000;opacity:0}
+
   #bar{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;justify-content:center;gap:10px}
   #bar button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.2);
     background:rgba(255,255,255,.08);color:var(--ui);cursor:pointer;font-size:18px;line-height:1;
@@ -136,7 +142,7 @@ function build(por, startPage){
     const fr = mkFace('front', portrait ? k : 2 * k);
     const bk = mkFace('back', portrait ? null : 2 * k + 1);
     el.append(fr.f, bk.f); bookEl.appendChild(el);
-    leaves.push({el, fr, bk, th: k < cur ? 180 : 0});
+    leaves.push({el, fr, bk, th: k < cur ? 180 : 0, bend: null});
   }
   applySize();
   leaves.forEach((_, k) => render(k));
@@ -145,18 +151,78 @@ function build(por, startPage){
 }
 
 /* ---------- hiển thị 1 tờ giấy theo góc th (0 = nằm bên phải, 180 = đã lật sang trái) ---------- */
+const NS = 30, BEND = 26;   // số dải uốn cong của trang, độ cong tối đa (độ)
+function spineA(x){
+  const w = W * .1; if (x >= w) return 0;
+  const t = x / w;
+  return t < .45 ? .30 - .22 * (t / .45) : .08 * (1 - (t - .45) / .55);
+}
+function makeBend(k){
+  const L = leaves[k], sw = W / NS;
+  const frP = portrait ? k : 2 * k, bkP = portrait ? null : 2 * k + 1;
+  if (frP < total) setSrc(frP);
+  if (bkP != null && bkP < total) setSrc(bkP);
+  const root = div('bend'), segs = [];
+  let parent = root;
+  for (let i = 0; i < NS; i++){
+    const sg = div('seg');
+    sg.style.left = (i ? sw : 0) + 'px'; sg.style.width = (sw + 1.4) + 'px';
+    const x0 = i * sw, x1 = x0 + sw;
+    const f = div('bf fr'), b = div('bf bk');
+    const gf = 'linear-gradient(to right,rgba(0,0,0,' + spineA(x0).toFixed(3) + '),rgba(0,0,0,' + spineA(x1).toFixed(3) + '))';
+    const gb = 'linear-gradient(to right,rgba(0,0,0,' + spineA(x1).toFixed(3) + '),rgba(0,0,0,' + spineA(x0).toFixed(3) + '))';
+    f.style.backgroundImage = gf + ',' + (frP < total ? 'url("' + urls[frP] + '")' : 'none');
+    f.style.backgroundSize = '100% 100%,' + W + 'px ' + H + 'px';
+    f.style.backgroundPosition = '0 0,' + (-x0) + 'px 0';
+    f.style.backgroundColor = '#f3f0ea';
+    if (bkP != null && bkP < total){
+      b.style.backgroundImage = gb + ',url("' + urls[bkP] + '")';
+      b.style.backgroundSize = '100% 100%,' + W + 'px ' + H + 'px';
+      b.style.backgroundPosition = '0 0,' + (-(W - x1)) + 'px 0';
+      b.style.backgroundColor = '#f3f0ea';
+    } else { b.style.backgroundImage = gb; b.style.backgroundColor = '#e6e2da'; }
+    const sf = document.createElement('i'), sb = document.createElement('i');
+    f.appendChild(sf); b.appendChild(sb);
+    sg.append(f, b); parent.appendChild(sg); parent = sg;
+    segs.push({el: sg, sf, sb});
+  }
+  bookEl.appendChild(root);
+  L.bend = {root, segs};
+}
+function dropBends(){ leaves.forEach(L => { if (L.bend){ L.bend.root.remove(); L.bend = null; L.el.style.visibility = ''; } }); }
+function renderBend(L){
+  const th = L.th, p = th / 180, bend = BEND * Math.sin(2 * Math.PI * p);
+  let prev = 0;
+  const segs = L.bend.segs;
+  for (let i = 0; i < NS; i++){
+    const s = (i + .5) / NS;
+    const A = clamp(th + bend * (Math.pow(s, 1.5) - .4), 0, 180);   // góc của từng dải: sát gáy lệch, mép trang cong theo
+    segs[i].el.style.transform = (i ? 'translateZ(.3px) ' : '') + 'rotateY(' + (-(A - prev)).toFixed(2) + 'deg)';
+    prev = A;
+    const o = (.5 * Math.pow(Math.sin(rad(A)), 1.3)).toFixed(3);
+    segs[i].sf.style.opacity = o; segs[i].sb.style.opacity = o;
+  }
+}
+
 function render(k){
   const L = leaves[k], th = L.th;
-  L.el.style.transform = 'rotateY(' + (-th).toFixed(2) + 'deg)';
   const turning = th > 0.05 && th < 179.95;
-  L.el.style.zIndex = turning ? 500 + (th < 90 ? NL - k : k) : (th <= 0.05 ? NL - k + 1 : k + 1);
-  const p = th / 180, s = Math.pow(Math.sin(Math.PI * p), 1.4);
-  const o = (.5 * s).toFixed(3);
-  L.fr.sh.style.opacity = o; L.bk.sh.style.opacity = o;
+  const z = turning ? 500 + (th < 90 ? NL - k : k) : (th <= 0.05 ? NL - k + 1 : k + 1);
+  if (turning){
+    if (!L.bend) makeBend(k);
+    L.bend.root.style.zIndex = z;
+    renderBend(L);
+    L.el.style.display = ''; L.el.style.visibility = 'hidden';
+  } else {
+    if (L.bend){ L.bend.root.remove(); L.bend = null; }
+    L.el.style.visibility = '';
+    L.el.style.transform = 'rotateY(' + (-th).toFixed(2) + 'deg)';
+    L.el.style.zIndex = z;
+  }
+  const p = th / 180;
   const nx = leaves[k + 1], pv = leaves[k - 1];
   if (nx) nx.fr.un.style.opacity = (.40 * (1 - p) * Math.min(1, p * 5)).toFixed(3);
   if (pv) pv.bk.un.style.opacity = (.40 * p * Math.min(1, (1 - p) * 5)).toFixed(3);
-  if (turning) L.el.style.display = '';
 }
 
 /* nền bóng đổ + căn giữa cuốn sách (bìa đứng riêng thì nằm giữa) */
@@ -313,7 +379,7 @@ window.addEventListener('resize', () => {
     if (!leaves.length) return;
     const m = measure(); W = m.w; H = m.h;
     if (m.por !== portrait) build(m.por, pageFromCur());
-    else { applySize(); geom(); }
+    else { applySize(); dropBends(); geom(); }
   }, 120);
 });
 
