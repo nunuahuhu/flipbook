@@ -5,44 +5,53 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Portfolio</title>
 <style>
-  :root{
-    --bg:#1c1c1e;          /* màu nền quanh cuốn sách */
-    --ui:#ffffff;          /* màu chữ/nút */
-  }
+  :root{ --bg:#1b1b1d; --ui:#fff; }
   *{box-sizing:border-box;margin:0;padding:0}
-  html,body{height:100%;background:var(--bg);overflow:hidden;
-    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ui)}
-  #stage{position:absolute;left:0;right:0;top:0;bottom:56px;
-    display:flex;align-items:center;justify-content:center;padding:14px}
-  #book{position:relative;filter:drop-shadow(0 18px 40px rgba(0,0,0,.45))}
-  .page{background:#fff;overflow:hidden}
-  .page img{width:100%;height:100%;display:block;object-fit:contain;
-    -webkit-user-drag:none;user-select:none;pointer-events:none}
-  .page.loading::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;
-    border:3px solid #ddd;border-top-color:#888;border-radius:50%;animation:spin .8s linear infinite}
-  @keyframes spin{to{transform:rotate(360deg)}}
+  html,body{height:100%;overflow:hidden;color:var(--ui);
+    background:radial-gradient(ellipse at 50% 45%,#2d2d31 0%,var(--bg) 72%);
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
+  #stage{position:absolute;left:0;right:0;top:0;bottom:56px;overflow:hidden;
+    display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
+  #stage.grabbing{cursor:grabbing}
+  #book{position:relative;flex:none;will-change:transform}
 
-  #bar{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;
-    align-items:center;justify-content:center;gap:10px}
+  .floor{position:absolute;top:0;bottom:0;z-index:0;background:#d8d3cb;
+    box-shadow:0 26px 60px -6px rgba(0,0,0,.7),0 8px 18px rgba(0,0,0,.35)}
+  .leaf{position:absolute;left:50%;top:0;width:50%;height:100%;transform-origin:left center;
+    transform-style:preserve-3d;will-change:transform}
+  .face{position:absolute;inset:0;overflow:hidden;background:#f3f0ea;
+    backface-visibility:hidden;-webkit-backface-visibility:hidden}
+  .face.back{transform:rotateY(180deg)}
+  .face.blank{background:linear-gradient(to left,#e4e0d8,#f0ede7)}
+  .face img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;display:block;
+    pointer-events:none;-webkit-user-drag:none}
+  .face>div{position:absolute;pointer-events:none}
+  /* bóng gáy sách */
+  .sp{top:0;bottom:0;width:10%}
+  .front .sp{left:0;background:linear-gradient(to right,rgba(0,0,0,.30),rgba(0,0,0,.08) 45%,rgba(0,0,0,0))}
+  .back .sp{right:0;background:linear-gradient(to left,rgba(0,0,0,.30),rgba(0,0,0,.08) 45%,rgba(0,0,0,0))}
+  /* bóng của chính trang đang lật */
+  .sh{inset:0;opacity:0}
+  .front .sh{background:linear-gradient(to right,#000 0%,rgba(0,0,0,.35) 100%)}
+  .back .sh{background:linear-gradient(to left,#000 0%,rgba(0,0,0,.35) 100%)}
+  /* bóng trang lật đổ xuống trang bên dưới */
+  .un{inset:0;opacity:0}
+  .front .un{background:linear-gradient(to right,rgba(0,0,0,.95) 0%,rgba(0,0,0,.35) 35%,rgba(0,0,0,0) 80%)}
+  .back .un{background:linear-gradient(to left,rgba(0,0,0,.95) 0%,rgba(0,0,0,.35) 35%,rgba(0,0,0,0) 80%)}
+
+  #bar{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;justify-content:center;gap:10px}
   #bar button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.2);
     background:rgba(255,255,255,.08);color:var(--ui);cursor:pointer;font-size:18px;line-height:1;
-    display:flex;align-items:center;justify-content:center;transition:background .2s}
+    display:flex;align-items:center;justify-content:center;transition:background .2s,opacity .2s}
   #bar button:hover{background:rgba(255,255,255,.2)}
-  #bar button:disabled{opacity:.3;cursor:default}
-  #count{min-width:92px;text-align:center;font-size:13px;letter-spacing:.08em;opacity:.85}
-
-  #overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
-    justify-content:center;gap:14px;background:var(--bg);z-index:10;text-align:center;padding:24px}
-  #overlay.hidden{display:none}
-  #overlay p{font-size:14px;opacity:.85;max-width:420px;line-height:1.55}
-  #progress{width:220px;height:3px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
-  #progress i{display:block;height:100%;width:0;background:#fff;transition:width .2s}
-  .btn{display:inline-block;padding:10px 20px;border:1px solid rgba(255,255,255,.35);border-radius:999px;
-    font-size:13px;cursor:pointer;background:transparent;color:var(--ui)}
-  .btn:hover{background:rgba(255,255,255,.12)}
-  #drop{position:absolute;inset:0;border:2px dashed rgba(255,255,255,.5);background:rgba(0,0,0,.5);
-    display:none;align-items:center;justify-content:center;z-index:20;font-size:16px}
-  #drop.on{display:flex}
+  #bar button.dis{opacity:.3;pointer-events:none}
+  #count{min-width:96px;text-align:center;font-size:13px;letter-spacing:.08em;opacity:.85}
+  #overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    gap:14px;background:var(--bg);z-index:5000;text-align:center;padding:24px;transition:opacity .4s}
+  #overlay.hidden{opacity:0;pointer-events:none}
+  #overlay p{font-size:14px;opacity:.85;line-height:1.55}
+  .spin{width:30px;height:30px;border:3px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:s .8s linear infinite}
+  @keyframes s{to{transform:rotate(360deg)}}
 </style>
 </head>
 <body>
@@ -56,160 +65,271 @@
   <button id="fs" title="Toàn màn hình" aria-label="Toàn màn hình">&#9974;</button>
 </div>
 
-<div id="overlay">
-  <div id="msg"><p>Đang tải portfolio…</p></div>
-  <div id="progress"><i></i></div>
-  <div id="fallback" style="display:none">
-    <label class="btn">Chọn file PDF để xem thử<input id="file" type="file" accept="application/pdf" hidden></label>
-  </div>
-</div>
-<div id="drop">Thả file PDF vào đây</div>
+<div id="overlay"><div class="spin" id="spin"></div><p id="msg">Đang tải…</p></div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
-<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
 <script>
 /* ============ CẤU HÌNH ============ */
 const CONFIG = {
-  // Tên file PDF đặt cùng thư mục với index.html.
-  // Có thể đổi nhanh bằng link: index.html?pdf=ten-file-khac.pdf
-  pdf: new URLSearchParams(location.search).get('pdf') || 'portfolio.pdf',
-  firstPageIsCover: true,   // true: trang 1 đứng riêng như bìa sách
-  flipTime: 800,            // ms
-  quality: 1.6              // độ nét ảnh trang (cao hơn = nét hơn nhưng nặng hơn)
+  count: 83,              // tổng số trang (số file trong thư mục pages/)
+  path: 'pages/',         // thư mục chứa ảnh trang
+  ext: 'webp',
+  digits: 3,              // 001.webp, 002.webp ...
+  version: 1,             // tăng số này nếu bạn thay ảnh mà trình duyệt vẫn hiện ảnh cũ
+  flipTime: 1000          // ms cho một lần lật, càng lớn lật càng chậm
 };
 /* ================================== */
 
-pdfjsLib.GlobalWorkerOptions.workerSrc =
-  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
-
 const $ = s => document.querySelector(s);
-const bookEl = $('#book'), stage = $('#stage');
-let flip = null, pdfDoc = null, total = 0, ratio = 0.707, imgs = [], token = 0;
+const stage = $('#stage'), bookEl = $('#book');
+const total = CONFIG.count;
+const urls = Array.from({length: total}, (_, i) =>
+  CONFIG.path + String(i + 1).padStart(CONFIG.digits, '0') + '.' + CONFIG.ext + '?v=' + CONFIG.version);
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const div = c => { const d = document.createElement('div'); d.className = c; return d; };
 
-function setMsg(t){ $('#msg').innerHTML = '<p>' + t + '</p>'; }
-function showError(t){
-  setMsg(t); $('#progress').style.display = 'none'; $('#fallback').style.display = 'block';
-  $('#overlay').classList.remove('hidden');
+let ratio = 1, W = 0, H = 0, portrait = false;
+let leaves = [], pageImgs = [], floorEl = null, NL = 0, maxCur = 0, cur = 0, buildId = 0;
+const active = new Map();
+let raf = 0;
+
+/* ---------- kích thước ---------- */
+function measure(){
+  const aw = stage.clientWidth - 24, ah = stage.clientHeight - 24;
+  const por = stage.clientWidth < 560;
+  let w, h;
+  if (por){ w = Math.min(aw, ah * ratio); h = w / ratio; }
+  else { h = Math.min(ah, aw / 2 / ratio); w = h * ratio; }
+  return {por, w: Math.max(50, Math.floor(w)), h: Math.max(50, Math.floor(h))};
+}
+function applySize(){
+  bookEl.style.width = (2 * W) + 'px';
+  bookEl.style.height = H + 'px';
+  bookEl.style.perspective = Math.round(W * 4.2) + 'px';
 }
 
-function layout(){
-  const w = stage.clientWidth - 28, h = stage.clientHeight - 28;
-  const portrait = w < 520;
-  let bw, bh;
-  if (portrait){ bw = Math.min(w, h * ratio); bh = bw / ratio; }
-  else { bh = Math.min(h, (w / 2) / ratio); bw = bh * ratio * 2; }
-  bookEl.style.width = Math.floor(bw) + 'px';
-  bookEl.style.height = Math.floor(bh) + 'px';
+/* ---------- dựng sách ---------- */
+function mkFace(side, p){
+  const f = div('face ' + side);
+  if (p != null && p < total){
+    const im = document.createElement('img');
+    im.alt = 'Trang ' + (p + 1); im.decoding = 'async'; im.draggable = false;
+    f.appendChild(im); pageImgs[p] = im;
+  } else f.classList.add('blank');
+  const sp = div('sp'), sh = div('sh'), un = div('un');
+  f.append(sp, sh, un);
+  return {f, sh, un};
+}
+function pageFromCur(){ return portrait ? cur : (cur === 0 ? 0 : 2 * cur - 1); }
+
+function build(por, startPage){
+  buildId++;
+  portrait = por;
+  bookEl.innerHTML = ''; leaves = []; pageImgs = []; active.clear();
+  floorEl = div('floor'); bookEl.appendChild(floorEl);
+  if (portrait){ NL = total; maxCur = total - 1; }
+  else { NL = Math.ceil(total / 2); maxCur = (total % 2 === 0) ? NL : NL - 1; }
+  cur = portrait ? startPage : (startPage <= 0 ? 0 : Math.ceil(startPage / 2));
+  cur = clamp(cur, 0, maxCur);
+  for (let k = 0; k < NL; k++){
+    const el = div('leaf');
+    const fr = mkFace('front', portrait ? k : 2 * k);
+    const bk = mkFace('back', portrait ? null : 2 * k + 1);
+    el.append(fr.f, bk.f); bookEl.appendChild(el);
+    leaves.push({el, fr, bk, th: k < cur ? 180 : 0});
+  }
+  applySize();
+  leaves.forEach((_, k) => render(k));
+  geom(); refreshVis(); prioritize(); updateUI();
+  for (let i = 0; i < 3; i++) pump(buildId);
 }
 
-async function openPdf(src){
-  const my = ++token;
-  $('#overlay').classList.remove('hidden');
-  $('#fallback').style.display = 'none';
-  $('#progress').style.display = 'block';
-  $('#progress i').style.width = '0';
-  setMsg('Đang tải portfolio…');
-  try{
-    pdfDoc = await pdfjsLib.getDocument(typeof src === 'string' ? {url: src} : {data: src}).promise;
-  }catch(e){
-    showError('Không tìm thấy file <b>' + CONFIG.pdf + '</b>.<br>Hãy tải file PDF lên cùng thư mục với index.html, hoặc chọn file để xem thử.');
-    return;
+/* ---------- hiển thị 1 tờ giấy theo góc th (0 = nằm bên phải, 180 = đã lật sang trái) ---------- */
+function render(k){
+  const L = leaves[k], th = L.th;
+  L.el.style.transform = 'rotateY(' + (-th).toFixed(2) + 'deg)';
+  const turning = th > 0.05 && th < 179.95;
+  L.el.style.zIndex = turning ? 500 + (th < 90 ? NL - k : k) : (th <= 0.05 ? NL - k + 1 : k + 1);
+  const p = th / 180, s = Math.pow(Math.sin(Math.PI * p), 1.4);
+  const o = (.5 * s).toFixed(3);
+  L.fr.sh.style.opacity = o; L.bk.sh.style.opacity = o;
+  const nx = leaves[k + 1], pv = leaves[k - 1];
+  if (nx) nx.fr.un.style.opacity = (.40 * (1 - p) * Math.min(1, p * 5)).toFixed(3);
+  if (pv) pv.bk.un.style.opacity = (.40 * p * Math.min(1, (1 - p) * 5)).toFixed(3);
+  if (turning) L.el.style.display = '';
+}
+
+/* nền bóng đổ + căn giữa cuốn sách (bìa đứng riêng thì nằm giữa) */
+function geom(){
+  let shift, lx, rx;
+  if (portrait){ lx = W; rx = 2 * W; shift = -W / 2; }
+  else {
+    lx = W + W * Math.min(0, Math.cos(rad(leaves[0].th)));
+    rx = (total % 2 === 0) ? W + W * Math.max(0, Math.cos(rad(leaves[NL - 1].th))) : 2 * W;
+    shift = -((lx + rx) / 2 - W);
   }
-  total = pdfDoc.numPages;
-  const p1 = await pdfDoc.getPage(1);
-  const vp = p1.getViewport({scale: 1});
-  ratio = vp.width / vp.height;
+  floorEl.style.left = lx.toFixed(1) + 'px';
+  floorEl.style.width = Math.max(0, rx - lx).toFixed(1) + 'px';
+  bookEl.style.transform = 'translateX(' + shift.toFixed(1) + 'px)';
+}
 
-  if (flip){ try{ flip.destroy(); }catch(e){} flip = null; }
-  bookEl.innerHTML = ''; bookEl.className = ''; bookEl.removeAttribute('style');
-  layout();
-
-  const pages = []; imgs = [];
-  for (let i = 0; i < total; i++){
-    const d = document.createElement('div');
-    d.className = 'page loading';
-    if (i === 0 || i === total - 1) d.setAttribute('data-density', 'hard');
-    const im = document.createElement('img'); im.alt = 'Trang ' + (i + 1);
-    d.appendChild(im); bookEl.appendChild(d); pages.push(d); imgs.push(im);
-  }
-
-  flip = new St.PageFlip(bookEl, {
-    width: 400, height: Math.round(400 / ratio),
-    size: 'stretch', minWidth: 200, maxWidth: 2400, minHeight: 200, maxHeight: 3400,
-    showCover: CONFIG.firstPageIsCover,
-    usePortrait: true, mobileScrollSupport: false,
-    flippingTime: CONFIG.flipTime, maxShadowOpacity: .5, drawShadow: true,
-    useMouseEvents: true, clickEventForward: true
+function refreshVis(){
+  leaves.forEach((L, k) => {
+    const near = k >= cur - 4 && k <= cur + 3;
+    const hide = portrait && L.th >= 179.95 && !active.has(k);
+    L.el.style.display = ((near || active.has(k)) && !hide) ? '' : 'none';
   });
-  flip.loadFromHTML(pages);
-  flip.on('flip', e => updateCount(e.data));
-  updateCount(0);
-  $('#overlay').classList.add('hidden');
-
-  // Vẽ từng trang ở nền (trang đầu hiện ngay)
-  const dpr = Math.min(window.devicePixelRatio || 1, 2);
-  const targetW = Math.min(1800, (bookEl.clientWidth / 2) * dpr * CONFIG.quality);
-  for (let i = 1; i <= total; i++){
-    if (my !== token) return;
-    const pg = await pdfDoc.getPage(i);
-    const v0 = pg.getViewport({scale: 1});
-    const vpp = pg.getViewport({scale: targetW / v0.width});
-    const c = document.createElement('canvas');
-    c.width = vpp.width; c.height = vpp.height;
-    await pg.render({canvasContext: c.getContext('2d'), viewport: vpp}).promise;
-    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
-    imgs[i - 1].src = URL.createObjectURL(blob);
-    imgs[i - 1].parentElement.classList.remove('loading');
-    c.width = c.height = 0;
-  }
 }
 
-function updateCount(idx){
+/* ---------- hoạt ảnh ---------- */
+function animate(k, to, dur){
+  const L = leaves[k]; L.el.style.display = '';
+  active.set(k, {from: L.th, to, t0: performance.now(), dur: Math.max(220, dur * Math.abs(to - L.th) / 180)});
+  if (!raf) raf = requestAnimationFrame(tick);
+}
+function tick(now){
+  raf = 0;
+  active.forEach((a, k) => {
+    const t = clamp((now - a.t0) / a.dur, 0, 1);
+    const e = -(Math.cos(Math.PI * t) - 1) / 2;           // ease in-out mượt
+    leaves[k].th = a.from + (a.to - a.from) * e;
+    render(k);
+    if (t >= 1){ active.delete(k); leaves[k].th = a.to; render(k); }
+  });
+  geom();
+  if (active.size) raf = requestAnimationFrame(tick); else refreshVis();
+}
+const dur = () => CONFIG.flipTime * (active.size > 1 ? .7 : 1);
+
+function go(dir){
+  if (!leaves.length) return;
+  if (dir > 0 && cur < maxCur){ animate(cur, 180, dur()); cur++; }
+  else if (dir < 0 && cur > 0){ cur--; animate(cur, 0, dur()); }
+  else return;
+  prioritize(); refreshVis(); updateUI();
+}
+
+/* ---------- tải ảnh thông minh: trang gần trang đang xem tải trước ---------- */
+function setSrc(p){
+  const im = pageImgs[p];
+  if (!im || im.dataset.s) return null;
+  im.dataset.s = '1'; im.src = urls[p];
+  return im;
+}
+function prioritize(){
+  const c = portrait ? cur : cur * 2;
+  for (let d = -3; d <= 6; d++){ const p = c + d; if (p >= 0 && p < total) setSrc(p); }
+}
+function pump(id){
+  if (id !== buildId) return;
+  const c = portrait ? cur : cur * 2;
+  let best = -1, bd = 1e9;
+  for (let p = 0; p < total; p++){
+    const im = pageImgs[p];
+    if (im && !im.dataset.s){ const d = Math.abs(p - c - .5); if (d < bd){ bd = d; best = p; } }
+  }
+  if (best < 0) return;
+  const im = setSrc(best);
+  const done = () => setTimeout(() => pump(id), 20);
+  im.onload = done; im.onerror = done;
+}
+
+/* ---------- giao diện ---------- */
+function updateUI(){
   let t;
-  if (!flip) return;
-  const portrait = flip.getOrientation() === 'portrait';
-  if (portrait || total === 1) t = (idx + 1) + ' / ' + total;
-  else if (CONFIG.firstPageIsCover){
-    if (idx === 0) t = '1 / ' + total;
-    else { const l = idx % 2 === 1 ? idx : idx - 1; t = (l + 1) + '–' + Math.min(l + 2, total) + ' / ' + total; }
-  } else {
-    const l = idx - (idx % 2); t = (l + 1) + '–' + Math.min(l + 2, total) + ' / ' + total;
-  }
+  if (portrait) t = (cur + 1) + ' / ' + total;
+  else if (cur === 0) t = '1 / ' + total;
+  else { const l = 2 * cur, r = 2 * cur + 1; t = (r > total ? l : l + '–' + r) + ' / ' + total; }
   $('#count').textContent = t;
+  $('#prev').classList.toggle('dis', cur <= 0);
+  $('#next').classList.toggle('dis', cur >= maxCur);
 }
-
-$('#prev').onclick = () => flip && flip.flipPrev();
-$('#next').onclick = () => flip && flip.flipNext();
+$('#prev').onclick = () => go(-1);
+$('#next').onclick = () => go(1);
 document.addEventListener('keydown', e => {
-  if (!flip) return;
-  if (e.key === 'ArrowLeft') flip.flipPrev();
-  if (e.key === 'ArrowRight') flip.flipNext();
+  if (e.key === 'ArrowLeft') go(-1);
+  if (e.key === 'ArrowRight') go(1);
 });
-$('#fs').onclick = () => {
-  if (document.fullscreenElement) document.exitFullscreen();
-  else (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)
-        .call(document.documentElement);
-};
-if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen)
-  $('#fs').style.display = 'none';
+const de = document.documentElement;
+if (de.requestFullscreen || de.webkitRequestFullscreen){
+  $('#fs').onclick = () => document.fullscreenElement
+    ? document.exitFullscreen() : (de.requestFullscreen || de.webkitRequestFullscreen).call(de);
+} else $('#fs').style.display = 'none';
 
+/* ---------- kéo để lật: trang đi theo ngón tay/chuột ---------- */
+let press = null;
+stage.addEventListener('pointerdown', e => {
+  if ((e.button && e.button > 0) || !leaves.length) return;
+  const r = bookEl.getBoundingClientRect();
+  if (e.clientY < r.top || e.clientY > r.bottom || e.clientX < r.left || e.clientX > r.right) return;
+  const spineX = r.left + W;
+  const dir = portrait ? (e.clientX < spineX + W * .3 ? -1 : 1) : (e.clientX > spineX ? 1 : -1);
+  press = {id: e.pointerId, x0: e.clientX, dir, spineX, drag: false, cancel: false, k: -1, s: [[e.clientX, performance.now()]]};
+  try{ stage.setPointerCapture(e.pointerId); }catch(_){}
+});
+stage.addEventListener('pointermove', e => {
+  if (!press || e.pointerId !== press.id) return;
+  const dx = e.clientX - press.x0;
+  if (!press.drag){
+    if (press.cancel || Math.abs(dx) < 8 || active.size) return;
+    if ((dx < 0 ? 1 : -1) !== press.dir){ press.cancel = true; return; }
+    const k = press.dir > 0 ? cur : cur - 1;
+    if ((press.dir > 0 && cur >= maxCur) || (press.dir < 0 && cur <= 0)){ press.cancel = true; return; }
+    press.k = k; press.drag = true;
+    press.th0 = leaves[k].th;
+    leaves[k].el.style.display = '';
+    stage.classList.add('grabbing');
+  }
+  const edge0 = press.spineX + W * Math.cos(rad(press.th0));
+  const edge = edge0 + dx * 1.5;
+  leaves[press.k].th = deg(Math.acos(clamp((edge - press.spineX) / W, -1, 1)));
+  render(press.k); geom();
+  press.s.push([e.clientX, performance.now()]); if (press.s.length > 6) press.s.shift();
+});
+function endPress(e){
+  if (!press || e.pointerId !== press.id) return;
+  const p = press; press = null; stage.classList.remove('grabbing');
+  if (!p.drag){ if (!p.cancel && Math.abs(e.clientX - p.x0) < 8) go(p.dir); return; }
+  const L = leaves[p.k], s = p.s;
+  let vx = 0;
+  if (s.length > 1){ const a = s[0], b = s[s.length - 1]; vx = (b[0] - a[0]) / Math.max(1, b[1] - a[1]); }
+  const th = L.th;
+  const complete = p.dir > 0 ? (th > 50 || (vx < -.4 && th > 12)) : (th < 130 || (vx > .4 && th < 168));
+  if (complete){
+    if (p.dir > 0){ cur++; animate(p.k, 180, CONFIG.flipTime); }
+    else { cur--; animate(p.k, 0, CONFIG.flipTime); }
+  } else animate(p.k, p.dir > 0 ? 0 : 180, CONFIG.flipTime * .6);
+  prioritize(); refreshVis(); updateUI();
+}
+stage.addEventListener('pointerup', endPress);
+stage.addEventListener('pointercancel', endPress);
+stage.addEventListener('dragstart', e => e.preventDefault());
+
+/* ---------- co giãn theo khung ---------- */
 let rt;
 window.addEventListener('resize', () => {
   clearTimeout(rt);
-  rt = setTimeout(() => { if (flip){ layout(); flip.update(); updateCount(flip.getCurrentPageIndex()); } }, 150);
+  rt = setTimeout(() => {
+    if (!leaves.length) return;
+    const m = measure(); W = m.w; H = m.h;
+    if (m.por !== portrait) build(m.por, pageFromCur());
+    else { applySize(); geom(); }
+  }, 120);
 });
 
-/* Chọn / kéo thả file PDF để xem thử ngay trên máy */
-function loadLocal(f){
-  if (!f || f.type !== 'application/pdf') return;
-  f.arrayBuffer().then(buf => openPdf(buf));
-}
-$('#file').onchange = e => loadLocal(e.target.files[0]);
-['dragenter','dragover'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.add('on'); }));
-['dragleave','drop'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.remove('on'); }));
-window.addEventListener('drop', e => loadLocal(e.dataTransfer.files[0]));
-
-openPdf(CONFIG.pdf);
+/* ---------- khởi động: tải trang bìa để lấy tỉ lệ rồi hiện sách ---------- */
+const first = new Image();
+first.onload = () => {
+  ratio = first.naturalWidth / first.naturalHeight;
+  const m = measure(); W = m.w; H = m.h;
+  build(m.por, 0);
+  $('#overlay').classList.add('hidden');
+};
+first.onerror = () => {
+  $('#spin').style.display = 'none';
+  $('#msg').innerHTML = 'Không tải được ảnh <b>' + urls[0].split('?')[0] + '</b>.<br>Kiểm tra thư mục <b>pages</b> đã được tải lên cùng chỗ với index.html chưa.';
+};
+first.src = urls[0];
 </script>
 </body>
 </html>
