@@ -1,0 +1,215 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Portfolio</title>
+<style>
+  :root{
+    --bg:#1c1c1e;          /* màu nền quanh cuốn sách */
+    --ui:#ffffff;          /* màu chữ/nút */
+  }
+  *{box-sizing:border-box;margin:0;padding:0}
+  html,body{height:100%;background:var(--bg);overflow:hidden;
+    font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ui)}
+  #stage{position:absolute;left:0;right:0;top:0;bottom:56px;
+    display:flex;align-items:center;justify-content:center;padding:14px}
+  #book{position:relative;filter:drop-shadow(0 18px 40px rgba(0,0,0,.45))}
+  .page{background:#fff;overflow:hidden}
+  .page img{width:100%;height:100%;display:block;object-fit:contain;
+    -webkit-user-drag:none;user-select:none;pointer-events:none}
+  .page.loading::after{content:"";position:absolute;left:50%;top:50%;width:26px;height:26px;margin:-13px;
+    border:3px solid #ddd;border-top-color:#888;border-radius:50%;animation:spin .8s linear infinite}
+  @keyframes spin{to{transform:rotate(360deg)}}
+
+  #bar{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;
+    align-items:center;justify-content:center;gap:10px}
+  #bar button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.2);
+    background:rgba(255,255,255,.08);color:var(--ui);cursor:pointer;font-size:18px;line-height:1;
+    display:flex;align-items:center;justify-content:center;transition:background .2s}
+  #bar button:hover{background:rgba(255,255,255,.2)}
+  #bar button:disabled{opacity:.3;cursor:default}
+  #count{min-width:92px;text-align:center;font-size:13px;letter-spacing:.08em;opacity:.85}
+
+  #overlay{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;
+    justify-content:center;gap:14px;background:var(--bg);z-index:10;text-align:center;padding:24px}
+  #overlay.hidden{display:none}
+  #overlay p{font-size:14px;opacity:.85;max-width:420px;line-height:1.55}
+  #progress{width:220px;height:3px;background:rgba(255,255,255,.15);border-radius:3px;overflow:hidden}
+  #progress i{display:block;height:100%;width:0;background:#fff;transition:width .2s}
+  .btn{display:inline-block;padding:10px 20px;border:1px solid rgba(255,255,255,.35);border-radius:999px;
+    font-size:13px;cursor:pointer;background:transparent;color:var(--ui)}
+  .btn:hover{background:rgba(255,255,255,.12)}
+  #drop{position:absolute;inset:0;border:2px dashed rgba(255,255,255,.5);background:rgba(0,0,0,.5);
+    display:none;align-items:center;justify-content:center;z-index:20;font-size:16px}
+  #drop.on{display:flex}
+</style>
+</head>
+<body>
+
+<div id="stage"><div id="book"></div></div>
+
+<div id="bar">
+  <button id="prev" title="Trang trước" aria-label="Trang trước">&#8592;</button>
+  <div id="count">–</div>
+  <button id="next" title="Trang sau" aria-label="Trang sau">&#8594;</button>
+  <button id="fs" title="Toàn màn hình" aria-label="Toàn màn hình">&#9974;</button>
+</div>
+
+<div id="overlay">
+  <div id="msg"><p>Đang tải portfolio…</p></div>
+  <div id="progress"><i></i></div>
+  <div id="fallback" style="display:none">
+    <label class="btn">Chọn file PDF để xem thử<input id="file" type="file" accept="application/pdf" hidden></label>
+  </div>
+</div>
+<div id="drop">Thả file PDF vào đây</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/page-flip@2.0.7/dist/js/page-flip.browser.js"></script>
+<script>
+/* ============ CẤU HÌNH ============ */
+const CONFIG = {
+  // Tên file PDF đặt cùng thư mục với index.html.
+  // Có thể đổi nhanh bằng link: index.html?pdf=ten-file-khac.pdf
+  pdf: new URLSearchParams(location.search).get('pdf') || 'portfolio.pdf',
+  firstPageIsCover: true,   // true: trang 1 đứng riêng như bìa sách
+  flipTime: 800,            // ms
+  quality: 1.6              // độ nét ảnh trang (cao hơn = nét hơn nhưng nặng hơn)
+};
+/* ================================== */
+
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+
+const $ = s => document.querySelector(s);
+const bookEl = $('#book'), stage = $('#stage');
+let flip = null, pdfDoc = null, total = 0, ratio = 0.707, imgs = [], token = 0;
+
+function setMsg(t){ $('#msg').innerHTML = '<p>' + t + '</p>'; }
+function showError(t){
+  setMsg(t); $('#progress').style.display = 'none'; $('#fallback').style.display = 'block';
+  $('#overlay').classList.remove('hidden');
+}
+
+function layout(){
+  const w = stage.clientWidth - 28, h = stage.clientHeight - 28;
+  const portrait = w < 520;
+  let bw, bh;
+  if (portrait){ bw = Math.min(w, h * ratio); bh = bw / ratio; }
+  else { bh = Math.min(h, (w / 2) / ratio); bw = bh * ratio * 2; }
+  bookEl.style.width = Math.floor(bw) + 'px';
+  bookEl.style.height = Math.floor(bh) + 'px';
+}
+
+async function openPdf(src){
+  const my = ++token;
+  $('#overlay').classList.remove('hidden');
+  $('#fallback').style.display = 'none';
+  $('#progress').style.display = 'block';
+  $('#progress i').style.width = '0';
+  setMsg('Đang tải portfolio…');
+  try{
+    pdfDoc = await pdfjsLib.getDocument(typeof src === 'string' ? {url: src} : {data: src}).promise;
+  }catch(e){
+    showError('Không tìm thấy file <b>' + CONFIG.pdf + '</b>.<br>Hãy tải file PDF lên cùng thư mục với index.html, hoặc chọn file để xem thử.');
+    return;
+  }
+  total = pdfDoc.numPages;
+  const p1 = await pdfDoc.getPage(1);
+  const vp = p1.getViewport({scale: 1});
+  ratio = vp.width / vp.height;
+
+  if (flip){ try{ flip.destroy(); }catch(e){} flip = null; }
+  bookEl.innerHTML = ''; bookEl.className = ''; bookEl.removeAttribute('style');
+  layout();
+
+  const pages = []; imgs = [];
+  for (let i = 0; i < total; i++){
+    const d = document.createElement('div');
+    d.className = 'page loading';
+    if (i === 0 || i === total - 1) d.setAttribute('data-density', 'hard');
+    const im = document.createElement('img'); im.alt = 'Trang ' + (i + 1);
+    d.appendChild(im); bookEl.appendChild(d); pages.push(d); imgs.push(im);
+  }
+
+  flip = new St.PageFlip(bookEl, {
+    width: 400, height: Math.round(400 / ratio),
+    size: 'stretch', minWidth: 200, maxWidth: 2400, minHeight: 200, maxHeight: 3400,
+    showCover: CONFIG.firstPageIsCover,
+    usePortrait: true, mobileScrollSupport: false,
+    flippingTime: CONFIG.flipTime, maxShadowOpacity: .5, drawShadow: true,
+    useMouseEvents: true, clickEventForward: true
+  });
+  flip.loadFromHTML(pages);
+  flip.on('flip', e => updateCount(e.data));
+  updateCount(0);
+  $('#overlay').classList.add('hidden');
+
+  // Vẽ từng trang ở nền (trang đầu hiện ngay)
+  const dpr = Math.min(window.devicePixelRatio || 1, 2);
+  const targetW = Math.min(1800, (bookEl.clientWidth / 2) * dpr * CONFIG.quality);
+  for (let i = 1; i <= total; i++){
+    if (my !== token) return;
+    const pg = await pdfDoc.getPage(i);
+    const v0 = pg.getViewport({scale: 1});
+    const vpp = pg.getViewport({scale: targetW / v0.width});
+    const c = document.createElement('canvas');
+    c.width = vpp.width; c.height = vpp.height;
+    await pg.render({canvasContext: c.getContext('2d'), viewport: vpp}).promise;
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .88));
+    imgs[i - 1].src = URL.createObjectURL(blob);
+    imgs[i - 1].parentElement.classList.remove('loading');
+    c.width = c.height = 0;
+  }
+}
+
+function updateCount(idx){
+  let t;
+  if (!flip) return;
+  const portrait = flip.getOrientation() === 'portrait';
+  if (portrait || total === 1) t = (idx + 1) + ' / ' + total;
+  else if (CONFIG.firstPageIsCover){
+    if (idx === 0) t = '1 / ' + total;
+    else { const l = idx % 2 === 1 ? idx : idx - 1; t = (l + 1) + '–' + Math.min(l + 2, total) + ' / ' + total; }
+  } else {
+    const l = idx - (idx % 2); t = (l + 1) + '–' + Math.min(l + 2, total) + ' / ' + total;
+  }
+  $('#count').textContent = t;
+}
+
+$('#prev').onclick = () => flip && flip.flipPrev();
+$('#next').onclick = () => flip && flip.flipNext();
+document.addEventListener('keydown', e => {
+  if (!flip) return;
+  if (e.key === 'ArrowLeft') flip.flipPrev();
+  if (e.key === 'ArrowRight') flip.flipNext();
+});
+$('#fs').onclick = () => {
+  if (document.fullscreenElement) document.exitFullscreen();
+  else (document.documentElement.requestFullscreen || document.documentElement.webkitRequestFullscreen)
+        .call(document.documentElement);
+};
+if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen)
+  $('#fs').style.display = 'none';
+
+let rt;
+window.addEventListener('resize', () => {
+  clearTimeout(rt);
+  rt = setTimeout(() => { if (flip){ layout(); flip.update(); updateCount(flip.getCurrentPageIndex()); } }, 150);
+});
+
+/* Chọn / kéo thả file PDF để xem thử ngay trên máy */
+function loadLocal(f){
+  if (!f || f.type !== 'application/pdf') return;
+  f.arrayBuffer().then(buf => openPdf(buf));
+}
+$('#file').onchange = e => loadLocal(e.target.files[0]);
+['dragenter','dragover'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.add('on'); }));
+['dragleave','drop'].forEach(ev => window.addEventListener(ev, e => { e.preventDefault(); $('#drop').classList.remove('on'); }));
+window.addEventListener('drop', e => loadLocal(e.dataTransfer.files[0]));
+
+openPdf(CONFIG.pdf);
+</script>
+</body>
+</html>
