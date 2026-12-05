@@ -10,7 +10,7 @@
   html,body{height:100%;overflow:hidden;color:var(--ui);
     background:radial-gradient(ellipse at 50% 45%,#2d2d31 0%,var(--bg) 72%);
     font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-tap-highlight-color:transparent}
-  #stage{position:absolute;left:0;right:0;top:0;bottom:56px;overflow:hidden;
+  #stage{position:absolute;left:0;right:0;top:0;bottom:56px;overflow:visible;
     display:flex;align-items:center;justify-content:center;cursor:grab;touch-action:pan-y;user-select:none;-webkit-user-select:none}
   #stage.grabbing{cursor:grabbing}
   #book{position:relative;flex:none;will-change:transform}
@@ -43,7 +43,7 @@
   .seg{position:absolute;top:0;height:100%;transform-origin:left center;transform-style:preserve-3d}
   .bf{position:absolute;inset:0;backface-visibility:hidden;-webkit-backface-visibility:hidden;background-repeat:no-repeat}
   .bf.bk{transform:rotateY(180deg)}
-  .bf i{position:absolute;inset:0;background:#000;opacity:0}
+  .bf i{position:absolute;inset:0;background:#000;opacity:0;will-change:opacity}
 
   #bar{position:absolute;left:0;right:0;bottom:0;height:56px;display:flex;align-items:center;justify-content:center;gap:10px}
   #bar button{width:38px;height:38px;border-radius:50%;border:1px solid rgba(255,255,255,.2);
@@ -106,12 +106,13 @@ function measure(){
   let w, h;
   if (por){ w = Math.min(aw, ah * ratio); h = w / ratio; }
   else { h = Math.min(ah, aw / 2 / ratio); w = h * ratio; }
-  return {por, w: Math.max(50, Math.floor(w)), h: Math.max(50, Math.floor(h))};
+  const k = .94;   // chừa chỗ để trang phóng to nhẹ khi nhấc lên mà không bị xén mép
+  return {por, w: Math.max(50, Math.floor(w * k)), h: Math.max(50, Math.floor(h * k))};
 }
 function applySize(){
   bookEl.style.width = (2 * W) + 'px';
   bookEl.style.height = H + 'px';
-  bookEl.style.perspective = Math.round(W * 4.2) + 'px';
+  bookEl.style.perspective = Math.round(W * 7) + 'px';
 }
 
 /* ---------- dựng sách ---------- */
@@ -151,7 +152,7 @@ function build(por, startPage){
 }
 
 /* ---------- hiển thị 1 tờ giấy theo góc th (0 = nằm bên phải, 180 = đã lật sang trái) ---------- */
-const NS = 30, BEND = 22, LAG = 24;   // số dải uốn cong của trang, độ cong tối đa (độ)
+const NS = 30, BEND = 36, LAG = 14;   // số dải uốn cong của trang, độ cong tối đa (độ)
 function spineA(x){
   const w = W * .1; if (x >= w) return 0;
   const t = x / w;
@@ -192,12 +193,13 @@ function makeBend(k, hidden){
 }
 function dropBends(){ leaves.forEach(L => { if (L.bend){ L.bend.root.remove(); L.bend = null; L.el.style.visibility = ''; } }); }
 function renderBend(L){
-  const th = L.th, p = th / 180, bend = BEND * Math.sin(2 * Math.PI * p);
+  const th = L.th, p = th / 180;
+  const lead = BEND * Math.pow(Math.sin(Math.PI * Math.pow(p, .85)), .9);   // trang luôn cong khi đang lật, kể cả lúc 90°
   let prev = 0;
   const segs = L.bend.segs;
   for (let i = 0; i < NS; i++){
     const s = (i + .5) / NS;
-    const A = clamp(th + bend * (Math.pow(s, 1.5) - .4) - L.lag * Math.pow(s, 1.7), 0, 180);   // góc của từng dải: sát gáy lệch, mép trang cong theo
+    const A = clamp(th + lead * (Math.pow(s, 1.6) - .35) - L.lag * Math.pow(s, 1.7), 0, 180);   // góc của từng dải: sát gáy lệch, mép trang cong theo
     segs[i].el.style.transform = (i ? 'translateZ(.3px) ' : '') + 'rotateY(' + (-(A - prev)).toFixed(2) + 'deg)';
     prev = A;
     const o = (.5 * Math.pow(Math.sin(rad(A)), 1.3)).toFixed(3);
